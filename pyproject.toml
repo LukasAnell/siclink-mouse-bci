@@ -3,6 +3,9 @@ name = "siclink-mouse-bci"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "diffusers==0.35.2",
     "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "scipy>=1.18.1",
     "torch>=2.15.0",
 ]
