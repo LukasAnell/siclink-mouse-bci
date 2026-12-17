@@ -41,6 +41,31 @@ def last_logged_losses(log_path):
     return losses
 
 
+def apply_post(images, spec):
+    """Apply one post-processing step to float images in [0, 1], shape (n, 64, 64).
+
+    spec is `none`, `thr:T` (binarize at T), `blur:S` (Gaussian, sigma S pixels)
+    or `stretch:K` (contrast around 0.5, clipped). Steps chain with `+`, in order,
+    e.g. `blur:1+thr:0.5`.
+    """
+    from scipy.ndimage import gaussian_filter
+
+    out = images
+    for step in spec.split("+"):
+        name, _, value = step.partition(":")
+        if name == "none":
+            continue
+        if name == "thr":
+            out = (out >= float(value)).astype(np.float32)
+        elif name == "blur":
+            out = gaussian_filter(out, sigma=(0, float(value), float(value)))
+        elif name == "stretch":
+            out = np.clip((out - 0.5) * float(value) + 0.5, 0, 1)
+        else:
+            raise ValueError(f"unknown post-processing step: {step!r}")
+    return out.astype(np.float32)
+
+
 def build_groups(args):
     """Rebuild the training groups exactly as `example/train.py:train_models` does."""
     from src.dataloader import load_blocks
@@ -90,6 +115,14 @@ def main():
     )
     parser.add_argument(
         "--seed", type=int, default=1234, help="sampling seed (score mode)"
+    )
+    parser.add_argument(
+        "--post",
+        nargs="+",
+        default=["none"],
+        metavar="SPEC",
+        help="post-processing variants to score on the same samples (score mode): "
+        "none, thr:T, blur:S, stretch:K, chained with + (e.g. blur:1+thr:0.5)",
     )
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--device", help="override device selection, e.g. cpu")
@@ -186,28 +219,45 @@ def main():
             )
         sample_time = time.perf_counter() - started
         predictions = np.concatenate(predictions)
-        scores = score(
-            predictions, target, device=str(device), batch_size=args.batch_size
-        )
-        results[name] = {
-            "n": int(len(scores)),
-            "mean": float(scores.mean()),
-            "std": float(scores.std()),
-        }
-        print(
-            f"{name:24s} n={len(scores):5d}  OCF mean={scores.mean():7.3f}  std={scores.std():6.3f}"
-            f"  (sampling {sample_time:5.1f} s)",
-            flush=True,
-        )
+        # Every variant scores the same sampled images, so differences are due
+        # to the post-processing alone. The first spec is the headline result.
+        per_spec = {}
+        for spec in args.post:
+            processed = apply_post(predictions, spec)
+            # Re-round to 8 bits: a real submission is saved as uint8 PNG.
+            processed = np.round(np.clip(processed, 0, 1) * 255) / 255
+            scores = score(
+                processed.astype(np.float32),
+                target,
+                device=str(device),
+                batch_size=args.batch_size,
+            )
+            per_spec[spec] = {
+                "n": int(len(scores)),
+                "mean": float(scores.mean()),
+                "std": float(scores.std()),
+            }
+            print(
+                f"{name:24s} n={len(scores):5d}  OCF mean={scores.mean():7.3f}  std={scores.std():6.3f}"
+                f"  post={spec}  (sampling {sample_time:5.1f} s)",
+                flush=True,
+            )
+        results[name] = dict(per_spec[args.post[0]])
+        if len(args.post) > 1:
+            results[name]["post"] = per_spec
 
     if args.mode == "score" and results:
         per_session = [
-            r["mean"] for k, r in results.items() if not k.endswith("across_sessions")
+            r for k, r in results.items() if not k.endswith("across_sessions")
         ]
         if per_session:
-            print(
-                f"\nMean over {len(per_session)} per-session groups: {np.mean(per_session):.3f}"
-            )
+            print(f"\nMean over {len(per_session)} per-session groups:")
+            for spec in args.post:
+                values = [
+                    r["post"][spec]["mean"] if "post" in r else r["mean"]
+                    for r in per_session
+                ]
+                print(f"  post={spec:24s} {np.mean(values):.3f}")
         if args.out:
             payload = {
                 "checkpoints": str(args.checkpoints),
