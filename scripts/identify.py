@@ -50,6 +50,7 @@ N_BINS = 25  # 10 ms bins over 250 ms
 WINDOWS = [(4, 6), (6, 8), (8, 10), (10, 13), (13, 17), (17, 25)]  # bins; 40-60 ... 170-250 ms
 W_EMP_T2 = 0.25  # share of the empirical 16-trial templates in the cross-day (Task 2) model
 BETA_T1 = 0.2  # weight of other sessions' assigned responses in Task 1 joint refinement
+SCORE = "poisson"  # "poisson" (v4_identify) or "anscombe"; set by --score
 T0 = time.time()
 
 
@@ -142,10 +143,28 @@ class Encoder:
 # ---------------------------------------------------------------- scoring and decoding
 
 def gain_ll(counts, rate, w):
-    """Weighted Poisson log-likelihood with the overall gain maximised out (closed form)."""
+    """Score of every sample against every template, overall gain removed (SCORE picks the form)."""
     rate = np.maximum(rate, 0.01)
+    if SCORE == "anscombe":
+        return anscombe_score(counts, rate, w)
     cw = counts * w
     return cw @ np.log(rate).T - cw.sum(1, keepdims=True) * np.log((rate * w).sum(1))[None]
+
+
+def anscombe_score(counts, rate, w):
+    """Negative weighted squared distance on the sqrt(x + 3/8) scale (variance-stabilised counts).
+
+    Each template is first rescaled so its weighted total equals the sample's (the same gain the
+    Poisson score maximises out), so the sample/template pair is exact but needs a loop over samples.
+    """
+    z = np.sqrt(counts + 0.375)
+    tot_t = (rate * w).sum(1)  # (n_templates,)
+    out = np.empty((len(counts), len(rate)), np.float64)
+    for i in range(len(counts)):
+        s = np.sqrt(rate * ((counts[i] * w).sum() / tot_t)[:, None] + 0.375)
+        d = s - z[i]
+        out[i] = -((d * d) @ w)
+    return out
 
 
 def assign(ll):
@@ -384,6 +403,8 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--data", type=Path, required=True, help="folder that holds catalog.json")
         p.add_argument("--candidates", type=Path, default=Path("data/task1_candidates.npz"))
+        p.add_argument("--score", choices=("poisson", "anscombe"), default="poisson",
+                       help="likelihood: poisson is what v4_identify used")
     v = sub.choices["validate"]
     v.add_argument("--package", type=Path, help="folder containing the package's src/ (adds official OCF)")
     v.add_argument("--eval-sessions", type=int, nargs="+", default=[1, 2])
@@ -392,6 +413,8 @@ def main():
     sub.choices["predict"].add_argument("--out", type=Path, required=True,
                                         help="output path stem; writes <out>.zip of PNGs")
     args = ap.parse_args()
+    global SCORE
+    SCORE = args.score
     validate(args) if args.mode == "validate" else predict(args)
 
 
