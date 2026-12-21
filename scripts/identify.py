@@ -50,7 +50,7 @@ N_BINS = 25  # 10 ms bins over 250 ms
 WINDOWS = [(4, 6), (6, 8), (8, 10), (10, 13), (13, 17), (17, 25)]  # bins; 40-60 ... 170-250 ms
 W_EMP_T2 = 0.25  # share of the empirical 16-trial templates in the cross-day (Task 2) model
 BETA_T1 = 0.2  # weight of other sessions' assigned responses in Task 1 joint refinement
-SCORE = "poisson"  # "poisson" (v4_identify) or "anscombe"; set by --score
+SHIFTS = (0,)  # window shifts in 10 ms bins, features of all shifts are stacked; set by --shifts
 T0 = time.time()
 
 
@@ -69,7 +69,9 @@ def load_block(path, n_units):
         tbin = np.minimum(d["spike_samples"].astype(np.int64) // 300, N_BINS - 1)  # 30 kHz, 10 ms bins
         idx = (trial * n_units + d["unit_index"].astype(np.int64)) * N_BINS + tbin
         x = np.bincount(idx, minlength=n_trials * n_units * N_BINS).reshape(n_trials, n_units, N_BINS)
-        x = np.stack([x[:, :, a:b].sum(2) for a, b in WINDOWS], 2).reshape(n_trials, -1).astype(np.float32)
+        x = np.concatenate([  # one block of features per window shift (SHIFTS = (0,) is v4_identify)
+            np.stack([x[:, :, max(a + d, 0):min(b + d, N_BINS)].sum(2) for a, b in WINDOWS], 2)
+            .reshape(n_trials, -1) for d in SHIFTS], 1).astype(np.float32)
         return dict(X=x, gp=d["group_ptr"], ids=d["sample_ids"].astype(str),
                     y=d["target"].astype(np.int64) if "target" in d.files else None)
 
@@ -385,8 +387,8 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--data", type=Path, required=True, help="folder that holds catalog.json")
         p.add_argument("--candidates", type=Path, default=Path("data/task1_candidates.npz"))
-        p.add_argument("--score", choices=("poisson", "anscombe"), default="poisson",
-                       help="likelihood: poisson is what v4_identify used")
+        p.add_argument("--shifts", type=int, nargs="+", default=[0],
+                       help="window shifts in 10 ms bins (0 is what v4_identify used; e.g. -1 0 1)")
     v = sub.choices["validate"]
     v.add_argument("--package", type=Path, help="folder containing the package's src/ (adds official OCF)")
     v.add_argument("--eval-sessions", type=int, nargs="+", default=[1, 2])
@@ -395,8 +397,8 @@ def main():
     sub.choices["predict"].add_argument("--out", type=Path, required=True,
                                         help="output path stem; writes <out>.zip of PNGs")
     args = ap.parse_args()
-    global SCORE
-    SCORE = args.score
+    global SHIFTS
+    SHIFTS = tuple(args.shifts)
     validate(args) if args.mode == "validate" else predict(args)
 
 
