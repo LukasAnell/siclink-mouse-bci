@@ -1,0 +1,13 @@
+GPU NVIDIA GeForce RTX 4060 Ti, torch 2.15.0+cu132, 9892 train samples
+A  as shipped: batch  64    23.9 ms/step  ~ 3.69 s/epoch  (400 epochs ~ 24.6 min)  final loss 0.0838
+B  + foreach EMA: batch  64    22.6 ms/step  ~ 3.49 s/epoch  (400 epochs ~ 23.3 min)  final loss 0.0838
+C  + data on GPU: batch  64    21.8 ms/step  ~ 3.37 s/epoch  (400 epochs ~ 22.5 min)  final loss 0.0753
+D  + torch.compile: FAILED: InductorError: FileNotFoundError: [Errno 2] No such file or directory: '/sbin/ldconfig'
+
+Set TORCHDYNAMO_VERBOSE=1 for the full Dynamo stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS="+dynamo"
+
+E  C, batch 256: batch 256   111.2 ms/step  ~ 4.29 s/epoch  (400 epochs ~ 28.6 min)  final loss 0.0705
+F  D, batch 256: FAILED: InductorError: FileNotFoundError: [Errno 2] No such file or directory: '/sbin/ldconfig'
+
+Set TORCHDYNAMO_VERBOSE=1 for the full Dynamo stack trace (please do this especially if you're reporting a bug to PyTorch). For even more developer context, set TORCH_LOGS="+dynamo"
+

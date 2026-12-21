@@ -1,0 +1,62 @@
+
+within mice1/session1  (train 8244, test 2748)
+  centroid             top1 0.004  top10 0.037  matched 0.007
+  softmax_l2=0.0001    top1 0.004  top10 0.032  matched 0.006
+  softmax_l2=0.001     top1 0.004  top10 0.032  matched 0.005
+  softmax_l2=0.01      top1 0.005  top10 0.038  matched 0.005
+
+within mice1/session2  (train 8244, test 2748)
+  centroid             top1 0.009  top10 0.047  matched 0.009
+  softmax_l2=0.0001    top1 0.008  top10 0.049  matched 0.010
+  softmax_l2=0.001     top1 0.008  top10 0.049  matched 0.009
+  softmax_l2=0.01      top1 0.011  top10 0.047  matched 0.008
+
+within mice1/session3  (train 8244, test 2748)
+  centroid             top1 0.007  top10 0.031  matched 0.005
+  softmax_l2=0.0001    top1 0.004  top10 0.033  matched 0.003
+  softmax_l2=0.001     top1 0.004  top10 0.033  matched 0.004
+  softmax_l2=0.01      top1 0.007  top10 0.032  matched 0.004
+
+within mice1/session4  (train 8244, test 2748)
+  centroid             top1 0.008  top10 0.028  matched 0.006
+  softmax_l2=0.0001    top1 0.005  top10 0.030  matched 0.003
+  softmax_l2=0.001     top1 0.005  top10 0.028  matched 0.003
+  softmax_l2=0.01      top1 0.009  top10 0.031  matched 0.004
+
+cross mice1 train session1+session2+session3 -> session4 (4-trial mean)  (train 32976, test 2748)
+  centroid             top1 0.060  top10 0.199  matched 0.071
+  softmax_l2=0.0001    top1 0.072  top10 0.224  matched 0.074
+  softmax_l2=0.001     top1 0.076  top10 0.242  matched 0.080
+  softmax_l2=0.01      top1 0.047  top10 0.186  matched 0.074
+
+within mice2/session1  (train 8244, test 2748)
+  centroid             top1 0.003  top10 0.023  matched 0.004
+  softmax_l2=0.0001    top1 0.003  top10 0.021  matched 0.002
+  softmax_l2=0.001     top1 0.003  top10 0.021  matched 0.002
+  softmax_l2=0.01      top1 0.003  top10 0.024  matched 0.003
+
+within mice2/session2  (train 8244, test 2748)
+  centroid             top1 0.002  top10 0.018  matched 0.002
+  softmax_l2=0.0001    top1 0.002  top10 0.015  matched 0.001
+  softmax_l2=0.001     top1 0.002  top10 0.016  matched 0.000
+  softmax_l2=0.01      top1 0.003  top10 0.019  matched 0.001
+
+within mice2/session3  (train 8244, test 2748)
+  centroid             top1 0.003  top10 0.018  matched 0.001
+  softmax_l2=0.0001    top1 0.001  top10 0.019  matched 0.001
+  softmax_l2=0.001     top1 0.002  top10 0.019  matched 0.002
+  softmax_l2=0.01      top1 0.003  top10 0.017  matched 0.001
+
+within mice2/session4  (train 8244, test 2748)
+  centroid             top1 0.004  top10 0.012  matched 0.003
+  softmax_l2=0.0001    top1 0.004  top10 0.016  matched 0.003
+  softmax_l2=0.001     top1 0.004  top10 0.016  matched 0.003
+  softmax_l2=0.01      top1 0.003  top10 0.015  matched 0.003
+
+cross mice2 train session1+session2+session3 -> session4 (4-trial mean)  (train 32976, test 2748)
+  centroid             top1 0.025  top10 0.108  matched 0.026
+  softmax_l2=0.0001    top1 0.027  top10 0.120  matched 0.025
+  softmax_l2=0.001     top1 0.029  top10 0.134  matched 0.024
+  softmax_l2=0.01      top1 0.017  top10 0.096  matched 0.028
+
+Wrote scratch/retrieval_probe.json

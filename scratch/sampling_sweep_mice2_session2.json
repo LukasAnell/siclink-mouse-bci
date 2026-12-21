@@ -1,0 +1,21 @@
+{
+  "group": "mice2/session2",
+  "limit": 550,
+  "results": {
+    "w=2,steps=64": {
+      "mean": 13.653939955390022
+    },
+    "w=3,steps=64": {
+      "mean": 13.956305382342839
+    },
+    "consensus": {
+      "setting": "w=3,steps=64",
+      "k": 8,
+      "single_draw_mean": 13.770705036809979,
+      "consensus_mean": 15.002486874357075,
+      "diff": 1.2317818375470948,
+      "diff_se": 0.1576461746457492,
+      "oracle_best_of_k": 19.61591268143181
+    }
+  }
+}

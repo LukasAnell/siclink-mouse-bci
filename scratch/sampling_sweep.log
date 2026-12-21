@@ -1,0 +1,24 @@
+mice1/session1: 550 held-out samples, checkpoints data/runs/v2_long
+w=1,steps=64         OCF  13.648  ( 11.8 s)
+w=1.5,steps=64       OCF  13.842  ( 10.7 s)
+w=2,steps=64         OCF  13.990  ( 10.7 s)
+w=3,steps=64         OCF  14.035  ( 10.9 s)
+w=1,steps=32         OCF  13.312  (  6.0 s)
+w=1.5,steps=32       OCF  13.771  (  6.3 s)
+w=2,steps=32         OCF  13.969  (  6.0 s)
+w=3,steps=32         OCF  13.898  (  6.0 s)
+
+Paired difference against w=1.5,steps=64 (mean +- standard error):
+  w=1,steps=64         -0.194 +- 0.108
+  w=1.5,steps=64       +0.000 +- 0.000
+  w=2,steps=64         +0.148 +- 0.096
+  w=3,steps=64         +0.194 +- 0.144
+  w=1,steps=32         -0.529 +- 0.240
+  w=1.5,steps=32       -0.071 +- 0.241
+  w=2,steps=32         +0.128 +- 0.237
+  w=3,steps=32         +0.057 +- 0.246
+
+Consensus selection at w=3,steps=64, K=6
+  pairwise scoring 37.8 s
+  one draw 13.792  consensus pick 14.577  (+0.785 +- 0.138)  best-of-6 oracle 18.586
+Wrote scratch/sampling_sweep.json

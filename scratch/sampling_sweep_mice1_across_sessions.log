@@ -1,0 +1,8 @@
+mice1/across_sessions: 550 held-out samples, checkpoints data/runs/v2_long
+w=2,steps=64         OCF  13.913  ( 11.3 s)
+w=3,steps=64         OCF  14.174  ( 11.1 s)
+
+Consensus selection at w=3,steps=64, K=8
+  pairwise scoring 69.3 s
+  one draw 13.849  consensus pick 14.968  (+1.119 +- 0.165)  best-of-8 oracle 19.909
+Wrote scratch/sampling_sweep_mice1_across_sessions.json
