@@ -143,28 +143,10 @@ class Encoder:
 # ---------------------------------------------------------------- scoring and decoding
 
 def gain_ll(counts, rate, w):
-    """Score of every sample against every template, overall gain removed (SCORE picks the form)."""
+    """Weighted Poisson log-likelihood with the overall gain maximised out (closed form)."""
     rate = np.maximum(rate, 0.01)
-    if SCORE == "anscombe":
-        return anscombe_score(counts, rate, w)
     cw = counts * w
     return cw @ np.log(rate).T - cw.sum(1, keepdims=True) * np.log((rate * w).sum(1))[None]
-
-
-def anscombe_score(counts, rate, w):
-    """Negative weighted squared distance on the sqrt(x + 3/8) scale (variance-stabilised counts).
-
-    Each template is first rescaled so its weighted total equals the sample's (the same gain the
-    Poisson score maximises out), so the sample/template pair is exact but needs a loop over samples.
-    """
-    z = np.sqrt(counts + 0.375)
-    tot_t = (rate * w).sum(1)  # (n_templates,)
-    out = np.empty((len(counts), len(rate)), np.float64)
-    for i in range(len(counts)):
-        s = np.sqrt(rate * ((counts[i] * w).sum() / tot_t)[:, None] + 0.375)
-        d = s - z[i]
-        out[i] = -((d * d) @ w)
-    return out
 
 
 def assign(ll):
