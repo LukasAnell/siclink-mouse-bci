@@ -153,6 +153,43 @@ def gain_ll(counts, rate, w):
     return cw @ np.log(rate).T - cw.sum(1, keepdims=True) * np.log((rate * w).sum(1))[None]
 
 
+class Backward:
+    """Second model family: ridge regression from single-trial counts to a PCA code of the glyph.
+
+    Scores a candidate by minus the squared distance between the predicted code and the candidate's code.
+    """
+
+    def __init__(self, f_glyph, k=64, lam=1.0):
+        self.mu = f_glyph.mean(0)
+        _, _, vt = np.linalg.svd(f_glyph - self.mu, full_matrices=False)
+        self.V = vt[:k].T
+        self.code = (f_glyph - self.mu) @ self.V  # (N_GLYPH, k)
+        self.lam = lam
+
+    def prep(self, x, w):
+        x = x / np.maximum(x.sum(1, keepdims=True), 1.0) * 100.0  # remove the trial's overall gain
+        return (np.sqrt(x) * w).astype(np.float32)
+
+    def fit(self, x, y, w):
+        xp = self.prep(x, w)
+        self.xm = xp.mean(0)
+        xc = xp - self.xm
+        t = self.code[y]
+        self.tm = t.mean(0)
+        a = (xc.T @ xc).astype(np.float64)
+        a[np.diag_indices_from(a)] += self.lam * np.trace(a) / len(a)
+        self.W = np.linalg.solve(a, (xc.T @ (t - self.tm)).astype(np.float64)).astype(np.float32)
+        return self
+
+    def scores(self, x, w, f_cand):
+        p = (self.prep(x, w) - self.xm) @ self.W + self.tm
+        return -sqdist(p, (f_cand - self.mu) @ self.V)
+
+
+def zrow(s):
+    return (s - s.mean(1, keepdims=True)) / (s.std(1, keepdims=True) + 1e-9)
+
+
 def assign(ll):
     r, c = linear_sum_assignment(-ll)
     a = np.empty(len(ll), dtype=np.int64)
@@ -293,11 +330,25 @@ def validate(args):
             stats = [session_stats(b, ~held if si == ev - 1 else None) for si, b in enumerate(blocks)]
             tmpl = session_templates(enc_all, [s[0] for s in stats], [s[1] for s in stats])
             xq, truth = blocks[ev - 1]["X"][held], blocks[ev - 1]["y"][held]
-            a = assign(gain_ll(xq, tmpl[ev - 1][0], tmpl[ev - 1][2]))
+            ll = gain_ll(xq, tmpl[ev - 1][0], tmpl[ev - 1][2])
+            a = assign(ll)
             acc = float((a == truth).mean())
             r = dict(top1=acc)
             if score:
                 r["ocf"] = ocf_mean(score, gt[a], gt[truth], device)
+            if any(al > 0 for al in args.blend):  # second family, fitted without the held-out trials
+                w = tmpl[ev - 1][2]
+                bw = Backward(f_tr, args.back_k, args.back_lam).fit(
+                    blocks[ev - 1]["X"][~held], blocks[ev - 1]["y"][~held], w)
+                bs = bw.scores(xq, w, f_tr)
+                for al in sorted(set(args.blend) | {1.0}):
+                    if al == 0:
+                        continue
+                    ab = assign((1 - al) * zrow(ll) + al * zrow(bs))
+                    rb = dict(top1=float((ab == truth).mean()))
+                    if score:
+                        rb["ocf"] = ocf_mean(score, gt[ab], gt[truth], device)
+                    r[f"blend{al:g}"] = rb
             results[f"task3_{mouse}_s{ev}"] = r
             log(f"{mouse} Task-3 style (single held-out trial, session {ev}): {r}")
 
@@ -401,6 +452,10 @@ def main():
     v.add_argument("--package", type=Path, help="folder containing the package's src/ (adds official OCF)")
     v.add_argument("--eval-sessions", type=int, nargs="+", default=[1, 2])
     v.add_argument("--seed", type=int, default=0)
+    v.add_argument("--blend", type=float, nargs="+", default=[0.0],
+                   help="Task 3 only: weights of the backward model in the blend (0 = off; 1 is always added when any is > 0)")
+    v.add_argument("--back-k", type=int, default=64, help="PCA code size of the backward model")
+    v.add_argument("--back-lam", type=float, default=1.0, help="ridge strength of the backward model, relative to trace/F")
     v.add_argument("--out", type=Path, default=Path("scratch/identify_validate.json"))
     sub.choices["predict"].add_argument("--out", type=Path, required=True,
                                         help="output path stem; writes <out>.zip of PNGs")
