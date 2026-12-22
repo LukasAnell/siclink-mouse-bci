@@ -51,6 +51,8 @@ WINDOWS = [(4, 6), (6, 8), (8, 10), (10, 13), (13, 17), (17, 25)]  # bins; 40-60
 W_EMP_T2 = 0.25  # share of the empirical 16-trial templates in the cross-day (Task 2) model
 BETA_T1 = 0.2  # weight of other sessions' assigned responses in Task 1 joint refinement
 SHIFTS = (0,)  # window shifts in 10 ms bins, features of all shifts are stacked; set by --shifts
+POWER_SESSION = 0.5  # reliability power for Tasks 1 and 3 weights; set by --power-session
+POWER_T2 = 0.75  # reliability power for the Task 2 weights; set by --power-t2
 T0 = time.time()
 
 
@@ -174,7 +176,7 @@ def session_stats(block, keep=None):
     return emp, first
 
 
-def session_templates(enc, emp, first, f_query=None, power=0.5):
+def session_templates(enc, emp, first, f_query=None, power=None):
     """Per session: blend of the session's own fit and a gain-normalised pooled fit, plus weights.
 
     emp, first: lists over sessions of (n_fit_glyphs, n_features). Returns a list of
@@ -184,6 +186,7 @@ def session_templates(enc, emp, first, f_query=None, power=0.5):
     pool = np.mean([e / np.maximum(gs, 1e-3) for e, gs in zip(emp, g)], 0)
     pool_fit = enc.predict(pool)
     pool_q = None if f_query is None else enc.predict(pool, f_query)
+    power = POWER_SESSION if power is None else power
     out = []
     for si, e in enumerate(emp):
         own_fit = enc.predict(e)
@@ -199,7 +202,7 @@ def decode_task2(enc, cnt, n_trials, emp, first):
     """New-day block: every glyph once; templates from all training sessions, drift-corrected."""
     empm = np.mean(emp, 0)
     base = (1 - W_EMP_T2) * enc.predict(empm) + W_EMP_T2 * empm
-    w = enc.reliability(empm, np.mean(first, 0), 0.75)
+    w = enc.reliability(empm, np.mean(first, 0), POWER_T2)
     gain = np.clip((cnt.mean(0) / n_trials + 1e-3) / (base.mean(0) + 1e-3), 0.25, 4)
     return assign(gain_ll(cnt, base * gain, w))
 
@@ -389,6 +392,11 @@ def main():
         p.add_argument("--candidates", type=Path, default=Path("data/task1_candidates.npz"))
         p.add_argument("--shifts", type=int, nargs="+", default=[0],
                        help="window shifts in 10 ms bins (0 is what v4_identify used; e.g. -1 0 1)")
+    for p in sub.choices.values():
+        p.add_argument("--power-session", type=float, default=0.5,
+                       help="reliability power for Tasks 1 and 3 (0.5 is what v4/v5 used)")
+        p.add_argument("--power-t2", type=float, default=0.75,
+                       help="reliability power for Task 2 (0.75 is what v4/v5 used)")
     v = sub.choices["validate"]
     v.add_argument("--package", type=Path, help="folder containing the package's src/ (adds official OCF)")
     v.add_argument("--eval-sessions", type=int, nargs="+", default=[1, 2])
@@ -397,8 +405,9 @@ def main():
     sub.choices["predict"].add_argument("--out", type=Path, required=True,
                                         help="output path stem; writes <out>.zip of PNGs")
     args = ap.parse_args()
-    global SHIFTS
+    global SHIFTS, POWER_SESSION, POWER_T2
     SHIFTS = tuple(args.shifts)
+    POWER_SESSION, POWER_T2 = args.power_session, args.power_t2
     validate(args) if args.mode == "validate" else predict(args)
 
 
