@@ -186,6 +186,40 @@ class Backward:
         return -sqdist(p, (f_cand - self.mu) @ self.V)
 
 
+def mbr_test(score, device, gt, ll, truth, taus, top, n=300, seed=0):
+    """Per-sample minimum-Bayes-risk choice among the top glyphs by likelihood, on the same n samples as ocf_mean.
+
+    Posterior over the top glyphs: softmax of the row's log-likelihood, divided by tau times the row's
+    standard deviation. Utility: official OCF of predicting glyph k when glyph j was shown (computed for
+    the needed pairs only). Returns {name: mean OCF} for per-sample argmax and for MBR at each tau.
+    """
+    def sc(p, r):
+        p, r = p.astype(np.float32), r.astype(np.float32)
+        return score(p, r, device=device, batch_size=64) if device != "cpu" else score(p, r)
+
+    sel = np.random.default_rng(seed).choice(len(truth), min(n, len(truth)), replace=False)
+    tops = np.argsort(-ll[sel], axis=1)[:, :top]  # (n, top)
+    pairs = np.unique(np.concatenate([(k * N_GLYPH + j) for k, j in
+                                      ((np.repeat(t, top), np.tile(t, top)) for t in tops)]))
+    pairs = pairs[pairs // N_GLYPH != pairs % N_GLYPH]
+    util = {}
+    for i in range(0, len(pairs), 4096):
+        pk = pairs[i:i + 4096]
+        s = sc(gt[pk // N_GLYPH], gt[pk % N_GLYPH])
+        util.update(zip(pk.tolist(), np.asarray(s).tolist()))
+    out = {"argmax": float(np.mean(sc(gt[tops[:, 0]], gt[truth[sel]])))}
+    for tau in taus:
+        picks = []
+        for row, t in zip(ll[sel], tops):
+            z = row[t]
+            p = np.exp((z - z.max()) / (tau * row.std() + 1e-9))
+            p /= p.sum()
+            u = np.array([[100.0 if k == j else util[int(k) * N_GLYPH + int(j)] for k in t] for j in t])
+            picks.append(t[np.argmax(p @ u)])
+        out[f"mbr_tau{tau:g}"] = float(np.mean(sc(gt[np.array(picks)], gt[truth[sel]])))
+    return out
+
+
 def zrow(s):
     return (s - s.mean(1, keepdims=True)) / (s.std(1, keepdims=True) + 1e-9)
 
@@ -336,6 +370,9 @@ def validate(args):
             r = dict(top1=acc)
             if score:
                 r["ocf"] = ocf_mean(score, gt[a], gt[truth], device)
+            if args.mbr_tau and score:
+                r["mbr"] = mbr_test(score, device, gt, ll, truth, args.mbr_tau, args.mbr_top)
+                log(f"{mouse} session {ev} MBR: {r['mbr']}")
             if any(al > 0 for al in args.blend):  # second family, fitted without the held-out trials
                 w = tmpl[ev - 1][2]
                 bw = Backward(f_tr, args.back_k, args.back_lam).fit(
@@ -454,6 +491,9 @@ def main():
     v.add_argument("--seed", type=int, default=0)
     v.add_argument("--blend", type=float, nargs="+", default=[0.0],
                    help="Task 3 only: weights of the backward model in the blend (0 = off; 1 is always added when any is > 0)")
+    v.add_argument("--mbr-tau", type=float, nargs="+", default=[],
+                   help="Task 3 only, needs --package: test per-sample MBR with these posterior temperatures")
+    v.add_argument("--mbr-top", type=int, default=20, help="number of top glyphs per sample that MBR considers")
     v.add_argument("--back-k", type=int, default=64, help="PCA code size of the backward model")
     v.add_argument("--back-lam", type=float, default=1.0, help="ridge strength of the backward model, relative to trace/F")
     v.add_argument("--out", type=Path, default=Path("scratch/identify_validate.json"))
